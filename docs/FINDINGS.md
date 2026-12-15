@@ -431,3 +431,23 @@ From the probe (2026-11-20 / 2026-12-15):
   10.80 ms (93 fps), Ultra+ 14.24 ms (70, +32%), Cinematic 18.57 ms (54, +72%).
   `SettingsVersion` 4 moves players whose options match the 1.2-1.3 Ultra+ or Cinematic (new
   options at Game) to the 1.4.0 preset once.
+
+## Experimental RT options tried and dropped (2026-12-15)
+
+A test build had an Experimental section (crash guard: `ExperimentalPending` in ReShade.ini,
+turned off at the next launch unless the game ran 20 s with it). All values were taken (no
+refusals, no crash), but:
+
+- `r.RayTracing.SkyLight` 1: ran. Acceleration structure builds and DispatchRays per second
+  both fell ~45% twice (775 -> 425, 875 -> 450 builds/s), i.e. a big frame rate cost, with no
+  visible difference indoors at night. Dropped.
+- `r.RayTracing.Shadows.Lights.Rect` 1 (0 from scalability): no change in work, nothing
+  visible in the cabin. Dropped.
+- Global illumination, `r.DynamicGlobalIlluminationMethod` 3 with
+  `r.RayTracing.GlobalIllumination` 2 (final gather) or 1 (brute force), and method 1 (Lumen):
+  DispatchRays per second didn't move (RTGI never traced) and nothing visible. Likely the
+  levels' post-process volumes set the GI method (as they gate RT reflections and VSMs in
+  `UWorld::AddPostProcessingSettings`); making it work would mean finding and overriding that
+  per-frame gate, with baked lighting likely doubling up. Not pursued.
+- The game's DLSS plugin only takes presets up to G (`r.NGX.DLSS.Preset` help), so newer DLSS
+  models can't be picked from the add-on; the NVIDIA App override does it.
