@@ -1,4 +1,4 @@
-# UntilDawnTweaks 1.3.1
+# UntilDawnTweaks 1.4.0
 
 Graphics add-on for **Until Dawn** (2024 remake, PC, Steam), for ReShade with add-on support. It
 makes the game's ray tracing work, raises detail beyond what its menu offers, and replaces the
@@ -15,6 +15,10 @@ from an in-game overlay.
   were never set up for them.
 - **Ray tracing quality**: the game traces 1 ray per pixel and leans on its denoisers, which
   shows as noise. High traces 2 rays with stronger denoising, Ultra 4.
+- **Reflection detail**: glass and other see-through things in ray traced reflections (the game
+  leaves them out), and optionally a second bounce.
+- **Ray tracing range**: the game drops smaller objects beyond 50 m from ray tracing, so their
+  shadows and reflections can pop as you turn; 100 m or 200 m keeps them.
 - **DLSS Ray Reconstruction** (RTX cards, off by default): the game ships NVIDIA's DLSS plugin
   with Ray Reconstruction built in, but not its runtime, and its menu switches it off whenever
   it turns DLSS on. UntilDawnTweaks brings the runtime (`nvngx_dlssd.dll` 310.9.16) and keeps it
@@ -24,18 +28,20 @@ from an in-game overlay.
   model override in the NVIDIA App takes precedence. Needs DLSS as the upscaler in the game's
   menu.
 - **Detail**: texture memory sized to your graphics card (the game's 950 MB makes textures
-  stream at lower resolution at 4K), 16x anisotropic filtering, sharper shadows, finer
-  volumetric fog and flashlight beams, Cinematic view distance and Cinematic effects (depth of
+  stream at lower resolution at 4K), 16x anisotropic filtering, sharper shadows, full-resolution
+  shadows for moving lights (the game halves them, and a flashlight in hand is always moving),
+  finer volumetric fog and flashlight beams, Cinematic view distance and Cinematic effects (depth of
   field, screen space reflections, translucency lighting). Most of it is the game's own
   Cinematic tier, which its menu doesn't offer.
 - **Camera**: switches for depth of field, lens flares and vignette. Film grain, motion blur,
   chromatic aberration and sharpening are in the game's own graphics menu, so they aren't here
   (the game's Image Sharpening is strong at 4K: try 10-20).
 - **HDR brightness**: peak brightness, paper white and UI brightness, in nits.
-- **Quality presets**: *Ultra+* (High ray tracing quality, Ultra fog, sharp shadows and the
-  Detail options; about 16% slower) and *Cinematic* (adds Ultra ray tracing quality and
-  Cinematic shadows; about 30% slower), measured against Game on an RTX 5080 at 4K. They leave the ray tracing fix, Camera and HDR
-  alone. **Measure preset costs** and **Measure each option** check them on your PC.
+- **Quality presets**: *Ultra+* (High ray tracing quality, glass in reflections, Cinematic
+  shadows, High fog and the Detail options; about 32% slower) and *Cinematic* (adds Ultra ray
+  tracing quality, Ultra fog, two reflection bounces and 200 m range; about 72% slower),
+  measured against Game on an RTX 5080 at 4K in one scene. Ultra fog is costly in foggy areas.
+  The presets leave the ray tracing fix, Ray Reconstruction, Camera and HDR alone. **Measure preset costs** and **Measure each option** check them on your PC.
 - **F8** switches every tweak off and on, to compare.
 
 ## Requirements
@@ -75,7 +81,8 @@ them.
    under UntilDawnTweaks.
 
 Settings are saved in `ReShade.ini` under `[UntilDawnTweaks]`; settings from 1.x carry over
-(1.3.1 moves ray traced shadows from All lights to Enhanced lights once; you can switch back). A
+(1.3.1 moves ray traced shadows from All lights to Enhanced lights once; you can switch back;
+1.4.0 moves Ultra+ and Cinematic users to the new preset definitions once). A
 new install starts with the ray tracing fix on (shadows on Enhanced lights), the Ultra+ preset and HDR brightness at the
 game's own values. Nothing else is written to disk; deleting the `.addon64` file (and
 `nvngx_dlssd.dll`) removes the mod

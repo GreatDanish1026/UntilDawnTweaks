@@ -395,3 +395,39 @@ fittings) trace shadows they were never set up for. Not something one bias or de
 fixes. 1.3.1: Enhanced lights is the default, All lights is labelled experimental, and
 `SettingsVersion` 3 moves saved All lights to Enhanced once. Screenshots (two stills 2 s apart)
 didn't show it clearly; it shows in motion.
+
+## 1.4.0: moving shadows, reflection detail, RT range
+
+From the probe (2026-11-20 / 2026-12-15):
+
+- `r.Shadow.Virtual.ResolutionLodBiasLocalMoving` = 1 (constructor default, "1.0 halves it"): a
+  local light that moves gets half-resolution virtual shadow maps. A flashlight in hand always
+  moves, so the 1.1 Shadow sharpness (`ResolutionLodBiasLocal`) only reached lights standing
+  still. New option Moving light shadows: Full (0) / Sharp (-1, with 8192 pages). Measured free.
+- RT reflections run the regular path (`r.RayTracing.Reflections.ExperimentalDeferred` 0,
+  `SortMaterials` 1: the "sorted-ray dispatch" seen in 0.0.6). `Shadows`, `Translucency` and
+  `MaxBounces` are -1 (post-process volumes decide). New option Reflection detail: Glass
+  (`Translucency` 1) / Full (+ `MaxBounces` 2). A Shadows step (`Reflections.Shadows` 1)
+  measured free and was dropped: most likely already the volumes' value (Unreal's default is hard
+  shadows). Glass and Full measured within noise indoors with roughness 0.4 (few surfaces get RT
+  reflections); not checked visually yet (user: keep it).
+- `r.RayTracing.Culling` 3 with `Culling.Radius` 5000 (scalability, 0x03): smaller objects
+  beyond 50 m leave the ray tracing scene. New option Ray tracing range: 100 m / 200 m (10000 /
+  20000). Measured free indoors.
+- **Measuring.** "Measure each option" set every other option to Game, so options that act on
+  what the RT fix turns on (reflection detail, RT quality) measured nothing with reflections
+  back in "marked areas". The fix options (Ray tracing tab, in no preset) now stay at the
+  player's values in every stage, and their other choices are measured against that. The
+  overlay warns when the game isn't tracing rays in view (a 2026-12-15 run happened in a spot
+  with ~0 DispatchRays and skipped every RT option).
+- Costs (2026-12-15, RTX 5080, 4K, DLSS + RR, cabin living room, RT running): roughness 1.0
+  +84% / 0.6 +9%, fog Ultra +34% (+46% in a foggy spot, where Ultra+ with Ultra fog measured
+  +53% against Cinematic's +55%), shadows Cinematic +17% / Sharp +9%, RT shadows all lights
+  +16%, RT quality Ultra +14% / High +5%, fog High +6%, Cinematic effects +2%, RR on +10%
+  (other run +23%), the new options within noise.
+- Presets: Ultra+ = High RT quality, Glass, 100 m, Cinematic shadows, moving shadows Sharp,
+  High fog (+ texture memory Auto, 16x, Cinematic view and effects); Cinematic = Ultra RT
+  quality, Full reflections, 200 m, Cinematic shadows, moving Sharp, Ultra fog. Measured: Game
+  10.80 ms (93 fps), Ultra+ 14.24 ms (70, +32%), Cinematic 18.57 ms (54, +72%).
+  `SettingsVersion` 4 moves players whose options match the 1.2-1.3 Ultra+ or Cinematic (new
+  options at Game) to the 1.4.0 preset once.

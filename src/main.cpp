@@ -249,6 +249,21 @@ std::vector<Option> g_options = {
       {"0.4", 4, {{L"r.RayTracing.Reflections.MaxRoughness", L"0.4"}}},
       {"0.6", 6, {{L"r.RayTracing.Reflections.MaxRoughness", L"0.6"}}},
       {"All (1.0)", 10, {{L"r.RayTracing.Reflections.MaxRoughness", L"1"}}}}},
+    // 1.4.0. The game leaves these at -1 (post-process volumes decide; Unreal's default there is
+    // hard shadows in reflections, one bounce, no translucency). Reflections use the regular,
+    // non-deferred path (r.RayTracing.Reflections.ExperimentalDeferred 0), which supports all
+    // three. A "Shadows" step (Reflections.Shadows 1) measured free and was dropped: most likely
+    // already the volumes' value. Measured 2026-12-15 indoors: Glass and Full within noise.
+    {kRayTracingTab, "Reflections", "RtReflectionDetail", "Reflection detail",
+     "What ray traced reflections show.\n"
+     "Glass: also see-through things (windows, bottles, glasses), which the game leaves out.\n"
+     "Full: also a second bounce (shiny things seen in mirrors and windows).\n"
+     "Cheap, since only the surfaces that get ray traced reflections pay for it.",
+     L"r.RayTracing.Reflections.Translucency",
+     {{"Game", 0, {}},
+      {"Glass", 2, {{L"r.RayTracing.Reflections.Translucency", L"1"}}},
+      {"Full (2 bounces)", 3,
+       {{L"r.RayTracing.Reflections.Translucency", L"1"}, {L"r.RayTracing.Reflections.MaxBounces", L"2"}}}}},
     {kRayTracingTab, "Noise", "RtQuality", "Ray tracing quality",
      "Less noise in RT shadows, reflections and ambient occlusion. The game traces 1 ray\n"
      "per pixel and leans on its denoisers. High and Ultra trace 2 and 4 (the cost of those\n"
@@ -268,6 +283,17 @@ std::vector<Option> g_options = {
         {L"r.RayTracing.AmbientOcclusion.SamplesPerPixel", L"4"},
         {L"r.Shadow.Denoiser.ReconstructionSamples", L"16"},
         {L"r.Reflections.Denoiser.ReconstructionSamples", L"16"}}}}},
+    // 1.4.0. r.RayTracing.Culling 3 drops objects beyond the radius (5000 = 50 m, set by the
+    // scalability tier) from the ray tracing scene unless they're large on screen, so their RT
+    // shadows and reflections pop as the camera turns.
+    {kRayTracingTab, "Range", "RtRange", "Ray tracing range",
+     "How far objects stay in the ray tracing scene. The game drops smaller objects beyond\n"
+     "50 m, so their ray traced shadows and reflections can pop in and out as you turn,\n"
+     "mostly outdoors. Longer costs some video memory and structure-building time.",
+     L"r.RayTracing.Culling.Radius",
+     {{"Game (50 m)", 0, {}},
+      {"100 m", 100, {{L"r.RayTracing.Culling.Radius", L"10000"}}},
+      {"200 m", 200, {{L"r.RayTracing.Culling.Radius", L"20000"}}}}},
     // The game ships NVIDIA's DLSS plugin with Ray Reconstruction built in, but not its runtime
     // (nvngx_dlssd.dll), and its menu turns DLSS on through UDLSSLibrary::EnableDLSS, which also
     // calls EnableDLSSRR(false) and sets r.NGX.DLSS.DenoiserMode to 0 at priority 0x0A. Held at
@@ -333,6 +359,20 @@ std::vector<Option> g_options = {
         {L"r.Shadow.Virtual.SMRT.SamplesPerRayDirectional", L"8"},
         {L"r.Shadow.Virtual.SMRT.RayCountLocal", L"16"},
         {L"r.Shadow.Virtual.SMRT.SamplesPerRayLocal", L"8"}}}}},
+    // 1.4.0. r.Shadow.Virtual.ResolutionLodBiasLocalMoving is 1 in the game ("1.0 halves it"):
+    // a lamp or flashlight that moves gets half-resolution shadow maps, and a flashlight in hand
+    // is always moving, so Shadow sharpness above only sharpened lights that stand still.
+    {kDetailTab, "Shadows", "MovingShadows", "Moving light shadows",
+     "Shadow resolution for lamps and flashlights while they move. The game halves it, and\n"
+     "a flashlight in your hand is always moving, so its shadows stay soft and blocky.\n"
+     "Full: the same resolution as lights that stand still.\n"
+     "Sharp: one step sharper (matches Shadow sharpness Sharp).\n"
+     "Lights with ray traced shadows don't use these maps.",
+     L"r.Shadow.Virtual.ResolutionLodBiasLocalMoving",
+     {{"Game (half)", 0, {}},
+      {"Full", 1, {{L"r.Shadow.Virtual.ResolutionLodBiasLocalMoving", L"0"}}},
+      {"Sharp", 2,
+       {{L"r.Shadow.Virtual.ResolutionLodBiasLocalMoving", L"-1"}, {L"r.Shadow.Virtual.MaxPhysicalPages", L"8192"}}}}},
     {kDetailTab, "Fog", "FogDetail", "Volumetric fog",
      "Detail of the volumetric fog and the light shafts through it (flashlights, lamps):\n"
      "screen pixels per fog cell (game 8 px, 128 depth slices). Smaller cells give smoother\n"
@@ -470,21 +510,29 @@ struct QualityPreset {
 // midway (user's rule), so it now takes Ultra fog, the biggest of Cinematic's extras; Cinematic
 // adds Ultra RT quality and Cinematic shadows. Re-measured (same scene): Game 8.44 ms (118 fps),
 // Ultra+ 9.75 ms (102, +16%), Cinematic 10.98 ms (91, +30%).
+// 1.4.0 (2026-12-15, cabin living room, RT running, RR on, measuring keeps the RT fix on): each
+// option: roughness 1.0 +84% / 0.6 +9%, fog Ultra +34% (+46% in a foggy spot), shadows
+// Cinematic +17% / Sharp +9%, RT shadows all lights +16%, RT quality Ultra +14% / High +5%,
+// fog High +6%; moving light shadows, RT range and reflection detail within noise. Ultra+ moved
+// to High fog (Ultra made it as heavy as Cinematic in the foggy spot) and Cinematic shadows (to
+// land midway). Measured as presets: Game 10.80 ms (93 fps), Ultra+ 14.24 ms (70, +32%),
+// Cinematic 18.57 ms (54, +72%).
 const QualityPreset kPresets[] = {
     {"Game", "", "The game's own quality: everything in the presets at Game. The ray tracing fix\n"
                  "and HDR brightness stay as they are.", {}},
-    {"Ultra+", "about 16% slower",
-     "High ray tracing quality (2 rays), texture memory from your card, 16x filtering,\n"
-     "sharp shadows, Ultra fog (the finest flashlight beams), Cinematic view distance and\n"
-     "effects.\n\n"
-     "Measured on an RTX 5080 at 4K in one scene: 118 fps with Game, 102 with Ultra+.",
-     {{"RtQuality", 1}, {"TextureMemory", kPoolAuto}, {"Anisotropy", 16}, {"ShadowDetail", 1}, {"FogDetail", 4},
-      {"ViewDistance", 1}, {"CinematicEffects", 1}}},
-    {"Cinematic", "about 30% slower",
-     "Ultra+ with Ultra ray tracing quality (4 rays) and the game's Cinematic shadows.\n\n"
-     "Measured on an RTX 5080 at 4K in one scene: 118 fps with Game, 91 with Cinematic.",
-     {{"RtQuality", 2}, {"TextureMemory", kPoolAuto}, {"Anisotropy", 16}, {"ShadowDetail", 2}, {"FogDetail", 4},
-      {"ViewDistance", 1}, {"CinematicEffects", 1}}},
+    {"Ultra+", "about 32% slower",
+     "High ray tracing quality (2 rays), glass in reflections, 100 m ray tracing range,\n"
+     "texture memory from your card, 16x filtering, the game's Cinematic shadows (also for\n"
+     "moving flashlights), High fog, Cinematic view distance and effects.\n\n"
+     "Measured on an RTX 5080 at 4K in one scene: 93 fps with Game, 70 with Ultra+.",
+     {{"RtQuality", 1}, {"RtReflectionDetail", 2}, {"RtRange", 100}, {"TextureMemory", kPoolAuto}, {"Anisotropy", 16},
+      {"ShadowDetail", 2}, {"MovingShadows", 2}, {"FogDetail", 6}, {"ViewDistance", 1}, {"CinematicEffects", 1}}},
+    {"Cinematic", "about 72% slower",
+     "Ultra+ with Ultra ray tracing quality (4 rays), Ultra fog (the finest flashlight\n"
+     "beams; costly in foggy areas), full reflection detail (2 bounces) and 200 m range.\n\n"
+     "Measured on an RTX 5080 at 4K in one scene: 93 fps with Game, 54 with Cinematic.",
+     {{"RtQuality", 2}, {"RtReflectionDetail", 3}, {"RtRange", 200}, {"TextureMemory", kPoolAuto}, {"Anisotropy", 16},
+      {"ShadowDetail", 2}, {"MovingShadows", 2}, {"FogDetail", 4}, {"ViewDistance", 1}, {"CinematicEffects", 1}}},
 };
 constexpr int kPresetCount = static_cast<int>(sizeof(kPresets) / sizeof(kPresets[0]));
 constexpr int kDefaultPreset = 1;  // Ultra+ for a new install, as 1.1 defaulted to these
@@ -525,8 +573,10 @@ void ApplyPreset(int index) {
 
 // 2 (1.2.0): one key per option. 3 (1.3.1): RT shadows on All lights moved to Enhanced lights
 // once (All lights showed artifacts on lights never set up for RT shadows); picking All lights
-// again afterwards is kept.
-constexpr int kSettingsVersion = 3;
+// again afterwards is kept. 4 (1.4.0): players on Ultra+ or Cinematic get the options those
+// presets gained (reflection detail, ray tracing range, moving light shadows), once.
+constexpr int kSettingsVersion = 4;
+const char* const kNewIn140[] = {"RtReflectionDetail", "RtRange", "MovingShadows"};
 
 bool HasKey(const char* section, const char* key) {
     size_t size = 0;
@@ -635,6 +685,27 @@ void LoadSettings() {
         SetOption("RtShadowLights", 1);
         Log("settings: ray traced shadows moved from All lights to Enhanced lights (1.3.1; All lights can show "
             "artifacts)");
+    }
+    if (version >= 2 && version < 4) {
+        // The presets as 1.2.0-1.3.1 defined them (Ultra+ then had Ultra fog).
+        const QualityPreset old[] = {
+            {"Ultra+", "", "", {{"RtQuality", 1}, {"TextureMemory", kPoolAuto}, {"Anisotropy", 16}, {"ShadowDetail", 1},
+                                {"FogDetail", 4}, {"ViewDistance", 1}, {"CinematicEffects", 1}}},
+            {"Cinematic", "", "", {{"RtQuality", 2}, {"TextureMemory", kPoolAuto}, {"Anisotropy", 16}, {"ShadowDetail", 2},
+                                   {"FogDetail", 4}, {"ViewDistance", 1}, {"CinematicEffects", 1}}},
+        };
+        for (int i = 0; i < 2; ++i) {
+            bool match = true;
+            for (const std::string& key : PresetKeys()) {
+                const bool isNew = std::any_of(std::begin(kNewIn140), std::end(kNewIn140),
+                                               [&](const char* k) { return key == k; });
+                if (OptionValue(key.c_str()) != (isNew ? 0 : PresetValue(old[i], key))) match = false;
+            }
+            if (!match) continue;
+            ApplyPreset(i + 1);  // kPresets: Game, Ultra+, Cinematic
+            Log("settings: on %s before 1.4.0; moved to the 1.4.0 %s", old[i].label, kPresets[i + 1].label);
+            break;
+        }
     }
     g_hdrPeak = std::clamp(g_hdrPeak, 400, 10000);
     g_hdrPaper = std::clamp(g_hdrPaper, 80, 500);
@@ -1259,16 +1330,34 @@ void StartMeasure(bool perOption) {
     g_measure.perOption = perOption;
     if (perOption) g_measure.settleMs = 5000, g_measure.sampleMs = 6000;
     for (const Option& o : g_options) g_measure.saved.push_back({o.key, o.value});
-    g_measure.stages.push_back({"Game", {}});
     if (perOption) {
+        // The ray tracing fix options (Ray tracing tab, in no preset) stay at the player's values
+        // in every stage, including the baseline: with them at Game, options that only act on
+        // what the fix turns on (reflection detail, RT quality) measured nothing (1.4.0 test).
+        // Their own other choices are measured against that baseline, Game included.
+        const std::set<std::string> presetKeys = PresetKeys();
+        std::vector<std::pair<std::string, int>> context;
+        for (const Option& o : g_options)
+            if (!strcmp(o.tab, kRayTracingTab) && !presetKeys.count(o.key) && Measurable(o))
+                context.push_back({o.key, o.value});
+        g_measure.stages.push_back({"Game", context});
         for (const Option& o : g_options) {
             if (!Measurable(o)) continue;
             g_measure.keys.insert(o.key);
-            for (const Choice& c : o.choices)
-                if (c.id) g_measure.stages.push_back({std::string(o.key) + " " + c.label, {{o.key, c.id}}});
+            int current = -1;
+            for (auto& [key, id] : context)
+                if (key == o.key) current = id;
+            for (const Choice& c : o.choices) {
+                if (current < 0 ? c.id == 0 : c.id == current) continue;  // that's the baseline
+                Stage st{std::string(o.key) + " " + c.label, context};
+                st.values.push_back({o.key, c.id});
+                g_measure.stages.push_back(st);
+            }
         }
-        g_measure.stages.push_back({"Game (again)", {}});
+        g_measure.stages.push_back({"Game (again)", context});
+        Log("measure: baseline = quality options at Game, ray tracing fix options as set (%zu)", context.size());
     } else {
+        g_measure.stages.push_back({"Game", {}});
         g_measure.keys = PresetKeys();
         for (int i = 1; i < kPresetCount; ++i) {
             Stage st{kPresets[i].label, {}};
@@ -1727,6 +1816,9 @@ void DrawOverlay(effect_runtime*) {
         Help("Runs every option on its own at each of its choices (11 s each, several minutes in\n"
              "all; Camera and HDR aren't measured, Ray tracing only while the game traces rays) and writes\n"
              "how much each one costs to " DT_PRODUCT ".log, costliest first.");
+        if (live == Live::Ready && !g_raysPerSec)
+            ImGui::TextColored(kWarn, "The game isn't tracing rays in this view: measuring here skips the "
+                                      "ray tracing options.");
         if (g_measure.done) {
             ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);
             ImGui::TextDisabled("%s", g_measure.summary.c_str());
